@@ -1,0 +1,1 @@
+{"background_color":"#f4f6f5","description":"Controle financeiro pessoal com importação de extrato CSV/OFX. Dados só no aparelho.","display":"standalone","icons":[{"purpose":"any maskable","sizes":"any","src":"icone.svg","type":"image/svg+xml"}],"lang":"pt-BR","name":"Controle Financeiro","scope":".","short_name":"Finanças","start_url":".","theme_color":"#0f2e2b"}

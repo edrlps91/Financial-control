@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f2e2b">
+  <title>Controle Financeiro</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icone.svg">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <span class="marca">Controle Financeiro</span>
+    <span class="selo-topo">dados só neste aparelho</span>
+  </header>
+
+  <main>
+    <p id="mensagem" class="mensagem" hidden></p>
+
+    <nav class="navegacao-mes" aria-label="Navegação de mês">
+      <button type="button" id="mes-anterior" aria-label="Mês anterior">‹ Anterior</button>
+      <strong id="nome-mes"></strong>
+      <button type="button" id="mes-seguinte" aria-label="Mês seguinte">Seguinte ›</button>
+    </nav>
+
+    <section class="resumo" aria-label="Resumo do mês">
+      <div class="cartao saldo">
+        <div class="rotulo">Saldo do mês</div>
+        <div class="valor" id="saldo">R$ 0,00</div>
+      </div>
+      <div class="cartao">
+        <div class="rotulo">Receitas</div>
+        <div class="valor positivo" id="receitas">R$ 0,00</div>
+      </div>
+      <div class="cartao">
+        <div class="rotulo">Despesas</div>
+        <div class="valor negativo" id="despesas">R$ 0,00</div>
+      </div>
+    </section>
+
+    <h2>Por categoria</h2>
+    <section class="cartao">
+      <ul class="lista simples" id="categorias"></ul>
+    </section>
+
+    <h2>Lançamentos</h2>
+    <section class="cartao">
+      <ul class="lista" id="lista"></ul>
+    </section>
+
+    <h2>Importar extrato</h2>
+    <section class="cartao">
+      <p class="ajuda">Arquivo <strong>.csv</strong> ou <strong>.ofx</strong> do banco/cartão.
+        Nada é salvo antes de você conferir a prévia. Reimportar o mesmo período não duplica.</p>
+      <label class="botao" for="arquivo-extrato">Escolher arquivo do extrato</label>
+      <input type="file" id="arquivo-extrato" accept=".csv,.ofx,.txt" hidden>
+    </section>
+
+    <section class="cartao" id="secao-preview" hidden>
+      <h2 class="sem-margem">Conferir importação</h2>
+      <p class="ajuda" id="preview-resumo"></p>
+      <ul class="lista preview" id="preview-lista"></ul>
+      <div class="acoes">
+        <button type="button" class="botao" id="confirmar-importacao">Importar selecionados</button>
+        <button type="button" class="botao secundario" id="cancelar-importacao">Cancelar</button>
+      </div>
+    </section>
+
+    <h2>Lançamento manual</h2>
+    <section class="cartao">
+      <form id="form-manual">
+        <fieldset class="tipo">
+          <legend>Tipo</legend>
+          <label><input type="radio" name="tipo" value="despesa" checked> Despesa</label>
+          <label><input type="radio" name="tipo" value="receita"> Receita</label>
+        </fieldset>
+        <label for="descricao-manual">Descrição</label>
+        <input id="descricao-manual" type="text" maxlength="255" placeholder="Ex.: Feira, salário, conta de luz">
+        <label for="valor-manual">Valor (R$)</label>
+        <input id="valor-manual" type="text" inputmode="decimal" placeholder="Ex.: 89,90" required>
+        <label for="data-manual">Data</label>
+        <input id="data-manual" type="date" required>
+        <label for="categoria-manual">Categoria</label>
+        <select id="categoria-manual"></select>
+        <button type="submit" class="botao espacado">Salvar lançamento</button>
+      </form>
+    </section>
+
+    <h2>Backup</h2>
+    <section class="cartao">
+      <p class="ajuda">Seus dados ficam só neste aparelho. Exporte o backup de tempos em tempos
+        e guarde o arquivo em lugar seguro — é ele que restaura tudo se trocar de celular
+        ou limpar os dados do navegador.</p>
+      <div class="acoes">
+        <button type="button" class="botao" id="exportar-backup">Exportar backup (JSON)</button>
+        <label class="botao secundario" for="arquivo-backup">Importar backup</label>
+        <input type="file" id="arquivo-backup" accept=".json,application/json" hidden>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

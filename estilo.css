@@ -118,3 +118,15 @@ svg.grafico { width: 100%; height: auto; display: block; }
 .selo.classe-c { background: #eef3f1; color: var(--muted); }
 .item-abc { flex-direction: column; }
 .item-abc .linha { display: flex; justify-content: space-between; gap: .8rem; width: 100%; }
+
+input[type="month"] { width: 100%; padding: .8rem; font-size: 1rem; font-family: inherit; border: 1px solid var(--borda); border-radius: 12px; background: #fff; }
+label.check { font-weight: 500; display: flex; gap: .6rem; align-items: center; }
+label.check input { width: 1.2rem; height: 1.2rem; }
+.barra.orcamento-ok { background: var(--positivo); }
+.barra.orcamento-alerta { background: #d98e00; }
+.barra.orcamento-estourado { background: var(--negativo); }
+.barra.meta { background: var(--marca-clara); }
+table.relatorio { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.relatorio td, table.relatorio th { padding: .45rem .2rem; border-bottom: 1px solid var(--borda); text-align: right; }
+table.relatorio td:first-child, table.relatorio th:first-child { text-align: left; }
+@media print { header.topo, .navegacao-mes, button, form, #busca, #filtro-categoria { display: none !important; } }

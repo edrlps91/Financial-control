@@ -16,6 +16,11 @@ const CATEGORIAS = {
   restaurante: "Restaurante",
   transporte: "Transporte",
   assinaturas: "Assinaturas",
+  moradia: "Moradia",
+  educacao: "Educação",
+  saude: "Saúde",
+  lazer: "Lazer",
+  vestuario: "Vestuário",
   pagamento_fatura: "Pagamento de fatura",
   transferencia_propria: "Transferência entre contas próprias",
   outros: "Outros",
@@ -40,7 +45,12 @@ const REGRAS = [
   ["farmacia", ["farmacia", "drogaria", "panvel", "droga raia"]],
   ["restaurante", ["restaurante", "lanchonete", "ifood", "pizzaria"]],
   ["transporte", ["uber", "99app", "estacionamento", "pedagio"]],
-  ["assinaturas", ["netflix", "spotify", "amazon prime", "assinatura"]],
+  ["assinaturas", ["netflix", "spotify", "amazon prime", "assinatura", "internet", "celular", "vivo", "claro"]],
+  ["moradia", ["aluguel", "apto", "apartamento", "financiamento", "iptu", "seguro residencial"]],
+  ["educacao", ["escolinha", "escola", "matricula", "material escolar", "curso", "faculdade", "pos "]],
+  ["saude", ["unimed", "plano de saude", "medico", "dentista", "exame", "fisioterapia"]],
+  ["lazer", ["cinema", "viagem", "hotel", "passagem", "show", "jogo", "steam"]],
+  ["vestuario", ["renner", "riachuelo", "cea", "hering", "calcado", "roupa"]],
   ["pix", ["pix"]],
 ];
 
@@ -328,12 +338,58 @@ function curvaAbc(lancamentos) {
   return { itens, totalCentavos: total };
 }
 
+
+/* Recorrentes: descrição presente em pelo menos 4 dos últimos 6 meses. */
+function detectarRecorrentes(lancamentos, mesFinal) {
+  const meses = serieMensal(lancamentos, mesFinal, 6).map((m) => m.mes);
+  const mapa = new Map();
+  for (const l of lancamentos) {
+    if (!contaNoTotal(l) || !meses.includes(l.data.slice(0, 7))) continue;
+    const chave = descricaoBase(l.descricao);
+    const atual = mapa.get(chave) || { descricao: l.descricao, meses: new Set(), valores: [] };
+    atual.meses.add(l.data.slice(0, 7));
+    atual.valores.push(l.valorCentavos);
+    mapa.set(chave, atual);
+  }
+  return [...mapa.values()]
+    .filter((r) => r.meses.size >= 4)
+    .map((r) => {
+      const ordenados = [...r.valores].sort((a, b) => a - b);
+      return { descricao: r.descricao, meses: r.meses.size, valorTipicoCentavos: ordenados[Math.floor(ordenados.length / 2)] };
+    })
+    .sort((a, b) => Math.abs(b.valorTipicoCentavos) - Math.abs(a.valorTipicoCentavos));
+}
+
+/* Projeção: mediana dos últimos 6 meses completos (sem o mês atual,
+   para 13º e gastos pontuais não distorcerem). */
+function preverFluxo(lancamentos, mesFinal, quantidade = 6) {
+  const recorrentes = detectarRecorrentes(lancamentos, mesFinal);
+  const serie = serieMensal(lancamentos, somarMeses(mesFinal, -1), 6);
+  const mediana = (valores) => {
+    const ordenados = [...valores].sort((a, b) => a - b);
+    return ordenados[Math.floor(ordenados.length / 2)] || 0;
+  };
+  const receitas = mediana(serie.map((m) => m.receitas));
+  const despesas = mediana(serie.map((m) => m.despesas));
+  const projecao = [];
+  for (let i = 1; i <= quantidade; i++) {
+    projecao.push({ mes: somarMeses(mesFinal, i), receitas, despesas, saldo: receitas + despesas });
+  }
+  return { recorrentes, projecao };
+}
+
+function statusOrcamento(gastoCentavos, tetoCentavos) {
+  const fracao = tetoCentavos > 0 ? gastoCentavos / tetoCentavos : 0;
+  return { fracao, nivel: fracao >= 1 ? "estourado" : fracao >= 0.8 ? "alerta" : "ok" };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     CATEGORIAS, CATEGORIAS_FORA_DO_TOTAL, normalizar, categorizar,
     parseValorCentavos, parseData, chaveDe, lerCsv, lerOfx, lerExtrato,
     preparar, totais, totaisPorCategoria, contaNoTotal, formatarReais,
     somarMeses, serieMensal, serieAcumulada, metricasDoMes, curvaAbc, descricaoBase,
+    detectarRecorrentes, preverFluxo, statusOrcamento,
   };
 }
 
@@ -341,6 +397,7 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof document !== "undefined") {
   const CHAVE_STORAGE = "controle-financeiro-v1";
   let lancamentos = carregar();
+  let extras = carregarExtras(); // { orcamentos, contas, metas, regras }
   let mesAtual = mesDeHoje();
   let preview = null; // { itens: [...], duplicadosArquivo: n }
 
@@ -359,9 +416,21 @@ if (typeof document !== "undefined") {
     } catch { return []; }
   }
 
+  function carregarExtras() {
+    try {
+      const dados = JSON.parse(localStorage.getItem(CHAVE_STORAGE) || "null");
+      return {
+        orcamentos: (dados && dados.orcamentos) || {},
+        contas: (dados && dados.contas) || [],
+        metas: (dados && dados.metas) || [],
+        regras: (dados && dados.regras) || {},
+      };
+    } catch { return { orcamentos: {}, contas: [], metas: [], regras: {} }; }
+  }
+
   function salvar() {
     try {
-      localStorage.setItem(CHAVE_STORAGE, JSON.stringify({ versao: 1, lancamentos }));
+      localStorage.setItem(CHAVE_STORAGE, JSON.stringify({ versao: 2, lancamentos, ...extras }));
     } catch {
       mostrarMensagem("Não consegui salvar no aparelho (armazenamento cheio ou bloqueado). Exporte um backup.", true);
     }
@@ -497,25 +566,101 @@ if (typeof document !== "undefined") {
       </li>`).join("");
   }
 
+
+  function renderizarExtras() {
+    // Orçamentos
+    const doMes = lancamentos.filter((l) => l.data.startsWith(mesAtual));
+    const gastos = {};
+    for (const l of doMes) if (contaNoTotal(l) && l.valorCentavos < 0) gastos[l.categoria] = (gastos[l.categoria] || 0) + Math.abs(l.valorCentavos);
+    const entradasOrcamento = Object.entries(extras.orcamentos).filter(([, teto]) => teto > 0);
+    $("orcamentos").innerHTML = entradasOrcamento.length ? `<ul class="lista simples">` + entradasOrcamento.map(([categoria, teto]) => {
+      const gasto = gastos[categoria] || 0;
+      const st = statusOrcamento(gasto, teto);
+      return `<li class="item-abc"><div class="linha"><span class="descricao">${CATEGORIAS[categoria] || categoria}</span>
+        <strong>${formatarReais(-gasto)} de ${formatarReais(-teto)}</strong></div>
+        <div class="linha meta"><span>${formatarPercentual(st.fracao)} do teto</span>
+        <span>${st.nivel === "estourado" ? "teto estourado" : st.nivel === "alerta" ? "perto do teto" : "dentro do teto"}</span></div>
+        <div class="barra-fundo"><div class="barra orcamento-${st.nivel}" style="width:${Math.min(100, st.fracao * 100)}%"></div></div></li>`;
+    }).join("") + `</ul>` : `<p class="ajuda">Nenhum teto definido ainda. Defina abaixo ou peça a sugestão pela média.</p>`;
+
+    // Recorrentes e previsão
+    const { recorrentes, projecao } = preverFluxo(lancamentos, mesAtual, 6);
+    $("previsao").innerHTML = `<table class="relatorio"><tr><th>Mês</th><th>Entradas previstas</th><th>Saídas previstas</th><th>Saldo previsto</th></tr>` +
+      projecao.map((m) => `<tr><td>${nomeMes(m.mes)}</td><td>${formatarReais(m.receitas)}</td><td>${formatarReais(m.despesas)}</td><td>${formatarReais(m.saldo)}</td></tr>`).join("") + `</table>`;
+    $("recorrentes").innerHTML = recorrentes.length
+      ? recorrentes.slice(0, 12).map((r) => `<li><span>${escaparHtml(r.descricao)} <span class="selo">${r.meses}/6 meses</span></span><strong class="${r.valorTipicoCentavos < 0 ? "negativo" : "positivo"}">${formatarReais(r.valorTipicoCentavos)}</strong></li>`).join("")
+      : `<li class="vazio">Nenhum recorrente detectado ainda.</li>`;
+
+    // Patrimônio
+    const ativos = extras.contas.filter((c) => c.tipo === "ativo").reduce((soma, c) => soma + c.valorCentavos, 0);
+    const dividas = extras.contas.filter((c) => c.tipo === "divida").reduce((soma, c) => soma + c.valorCentavos, 0);
+    $("patrimonio-resumo").textContent = extras.contas.length
+      ? `Você tem ${formatarReais(ativos)}, deve ${formatarReais(dividas)} e seu patrimônio líquido é ${formatarReais(ativos - dividas)}.`
+      : "Cadastre poupança, investimentos, financiamento e outras dívidas para ver seu patrimônio líquido.";
+    $("contas").innerHTML = extras.contas.map((c, i) =>
+      `<li><span>${escaparHtml(c.nome)} <span class="selo">${c.tipo === "ativo" ? "tenho" : "devo"}</span></span>
+       <span><strong class="${c.tipo === "ativo" ? "positivo" : "negativo"}">${formatarReais(c.tipo === "ativo" ? c.valorCentavos : -c.valorCentavos)}</strong>
+       <button type="button" class="excluir" data-excluir-conta="${i}">Excluir</button></span></li>`).join("");
+
+    // Metas
+    $("metas").innerHTML = extras.metas.length ? extras.metas.map((meta, i) => {
+      const fracao = meta.alvoCentavos > 0 ? meta.atualCentavos / meta.alvoCentavos : 0;
+      let detalhe = `${formatarPercentual(fracao)} da meta`;
+      if (meta.prazo) {
+        const mesesRestantes = Math.max(1, (Number(meta.prazo.slice(0, 4)) - Number(mesAtual.slice(0, 4))) * 12 + Number(meta.prazo.slice(5, 7)) - Number(mesAtual.slice(5, 7)));
+        const falta = Math.max(0, meta.alvoCentavos - meta.atualCentavos);
+        detalhe += falta ? ` · guardar ${formatarReais(Math.ceil(falta / mesesRestantes))}/mês até ${meta.prazo}` : " · meta atingida";
+      }
+      return `<li class="item-abc"><div class="linha"><span class="descricao">${escaparHtml(meta.nome)}</span>
+        <span><strong>${formatarReais(meta.atualCentavos)} de ${formatarReais(meta.alvoCentavos)}</strong>
+        <button type="button" class="excluir" data-excluir-meta="${i}">Excluir</button></span></div>
+        <div class="linha meta"><span>${detalhe}</span></div>
+        <div class="barra-fundo"><div class="barra meta" style="width:${Math.min(100, fracao * 100)}%"></div></div></li>`;
+    }).join("") : `<li class="vazio">Nenhuma meta ainda.</li>`;
+
+    // Relatório anual
+    const anos = [...new Set(lancamentos.map((l) => l.data.slice(0, 4)))].sort().reverse();
+    const seletor = $("ano-relatorio");
+    const anoAtual = seletor.value || anos[0] || mesAtual.slice(0, 4);
+    seletor.innerHTML = anos.map((ano) => `<option value="${ano}"${ano === anoAtual ? " selected" : ""}>${ano}</option>`).join("");
+    const doAno = lancamentos.filter((l) => l.data.startsWith(anoAtual));
+    const t = totais(doAno);
+    const cats = totaisPorCategoria(doAno);
+    $("relatorio-anual").innerHTML = `<table class="relatorio">
+      <tr><th>${anoAtual}</th><th>Valor</th></tr>
+      <tr><td>Receitas</td><td>${formatarReais(t.receitas)}</td></tr>
+      <tr><td>Despesas</td><td>${formatarReais(t.despesas)}</td></tr>
+      <tr><td><strong>Saldo do ano</strong></td><td><strong>${formatarReais(t.saldo)}</strong></td></tr>
+      ${cats.map((c) => `<tr><td>${CATEGORIAS[c.categoria] || c.categoria}</td><td>${formatarReais(c.valorCentavos)}</td></tr>`).join("")}
+      </table>`;
+  }
+
   function renderizar() {
     $("nome-mes").textContent = nomeMes(mesAtual);
     const doMes = lancamentos
       .filter((l) => l.data.startsWith(mesAtual))
       .sort((a, b) => b.data.localeCompare(a.data));
+    const busca = normalizar(($("busca") || {}).value || "");
+    const filtroCategoria = ($("filtro-categoria") || {}).value || "";
+    const todosMeses = ($("busca-todos-meses") || {}).checked;
+    const visiveis = (todosMeses ? [...lancamentos].sort((a, b) => b.data.localeCompare(a.data)) : doMes)
+      .filter((l) => (!busca || normalizar(l.descricao).includes(busca)) && (!filtroCategoria || l.categoria === filtroCategoria))
+      .slice(0, 300);
     const t = totais(doMes);
     $("receitas").textContent = formatarReais(t.receitas);
     $("despesas").textContent = formatarReais(t.despesas);
     $("saldo").textContent = formatarReais(t.saldo);
 
     renderizarPainel();
+    renderizarExtras();
     const cats = totaisPorCategoria(doMes);
     $("categorias").innerHTML = cats.length
       ? cats.map((c) => `<li><span>${CATEGORIAS[c.categoria] || c.categoria}</span>
           <strong class="${c.valorCentavos < 0 ? "negativo" : "positivo"}">${formatarReais(c.valorCentavos)}</strong></li>`).join("")
       : `<li class="vazio">Nenhum lançamento neste mês.</li>`;
 
-    $("lista").innerHTML = doMes.length
-      ? doMes.map((l) => `
+    $("lista").innerHTML = visiveis.length
+      ? visiveis.map((l) => `
         <li class="${contaNoTotal(l) ? "" : "fora-total"}">
           <div>
             <div class="descricao">${escaparHtml(l.descricao)}
@@ -567,6 +712,17 @@ if (typeof document !== "undefined") {
     try {
       const texto = await arquivo.text();
       const { lancamentos: itens, duplicados } = lerExtrato(arquivo.name, texto);
+      const tipo = $("tipo-importacao").value;
+      for (const item of itens) {
+        const regra = extras.regras[descricaoBase(item.descricao)];
+        if (regra && CATEGORIAS[regra]) item.categoria = regra;
+        if (tipo.startsWith("cartao")) {
+          // Na fatura, compra costuma vir positiva; pagamento/crédito, negativo.
+          item.valorCentavos = -item.valorCentavos;
+          item.cartao = tipo === "cartao-na" ? "Ná" : "Edu";
+          if (/pagamento|credito|estorno/i.test(item.descricao) && item.valorCentavos > 0) item.categoria = "pagamento_fatura";
+        }
+      }
       preview = { itens, duplicadosArquivo: duplicados };
       renderizarPreview();
     } catch (erro) {
@@ -584,14 +740,23 @@ if (typeof document !== "undefined") {
       const item = preview.itens[idx];
       if (existentes.has(item.chave)) return;
       const categoria = document.querySelector(`[data-preview-categoria="${idx}"]`).value;
+      if (categoria !== item.categoria) extras.regras[descricaoBase(item.descricao)] = categoria;
       lancamentos.push({
         id: novoId(), chave: item.chave, data: item.data,
         descricao: item.descricao, valorCentavos: item.valorCentavos,
-        categoria, origem: "importacao",
+        categoria, origem: item.cartao ? "cartao" : "importacao", cartao: item.cartao || null,
       });
       existentes.add(item.chave);
       adicionados++;
     });
+    const tipoImportacao = $("tipo-importacao").value;
+    if (adicionados && tipoImportacao.startsWith("cartao")) {
+      const mesFatura = $("mes-fatura").value || mesAtual;
+      const rotulo = tipoImportacao === "cartao-na" ? "cartao na" : "cartao edu";
+      for (const l of lancamentos) {
+        if (l.data.startsWith(mesFatura) && descricaoBase(l.descricao) === rotulo) l.categoria = "pagamento_fatura";
+      }
+    }
     preview = null;
     salvar();
     renderizarPreview();
@@ -607,7 +772,7 @@ if (typeof document !== "undefined") {
 
   function exportarBackup() {
     const dados = JSON.stringify(
-      { app: "controle-financeiro", versao: 1, exportadoEm: new Date().toISOString(), lancamentos },
+      { app: "controle-financeiro", versao: 2, exportadoEm: new Date().toISOString(), lancamentos, ...extras },
       null, 2);
     const url = URL.createObjectURL(new Blob([dados], { type: "application/json" }));
     const a = document.createElement("a");
@@ -632,10 +797,16 @@ if (typeof document !== "undefined") {
           descricao: String(l.descricao || "").slice(0, 255),
           valorCentavos: Math.round(l.valorCentavos),
           categoria: CATEGORIAS[l.categoria] ? l.categoria : "outros",
-          origem: l.origem || "importacao",
+          origem: l.origem || "importacao", cartao: l.cartao || null,
         });
         existentes.add(l.chave);
         adicionados++;
+      }
+      if (dados && typeof dados === "object") {
+        if (dados.orcamentos) extras.orcamentos = { ...extras.orcamentos, ...dados.orcamentos };
+        if (Array.isArray(dados.contas) && dados.contas.length) extras.contas = dados.contas;
+        if (Array.isArray(dados.metas) && dados.metas.length) extras.metas = dados.metas;
+        if (dados.regras) extras.regras = { ...extras.regras, ...dados.regras };
       }
       salvar();
       renderizar();
@@ -653,6 +824,74 @@ if (typeof document !== "undefined") {
     $("mes-anterior").addEventListener("click", () => mudarMes(-1));
     $("mes-seguinte").addEventListener("click", () => mudarMes(1));
     $("periodo-abc").addEventListener("change", renderizar);
+    $("orcamento-categoria").innerHTML = opcoesCategoria("mercado");
+    $("filtro-categoria").innerHTML = `<option value="">Todas</option>` + opcoesCategoria("");
+    $("mes-fatura").value = mesAtual;
+    $("busca").addEventListener("input", renderizar);
+    $("filtro-categoria").addEventListener("change", renderizar);
+    $("busca-todos-meses").addEventListener("change", renderizar);
+    $("ano-relatorio").addEventListener("change", renderizar);
+    $("imprimir-relatorio").addEventListener("click", () => window.print());
+    $("form-orcamento").addEventListener("submit", (e) => {
+      e.preventDefault();
+      try {
+        const teto = Math.abs(parseValorCentavos($("orcamento-valor").value));
+        if (!teto) throw new Error("informe um teto maior que zero");
+        extras.orcamentos[$("orcamento-categoria").value] = teto;
+        salvar(); renderizar(); mostrarMensagem("Teto salvo.");
+      } catch (erro) { mostrarMensagem(erro.message, true); }
+    });
+    $("sugerir-orcamentos").addEventListener("click", () => {
+      const meses = serieMensal(lancamentos, somarMeses(mesAtual, -1), 6).map((m) => m.mes);
+      const somas = {};
+      for (const l of lancamentos) {
+        if (!contaNoTotal(l) || l.valorCentavos >= 0 || !meses.includes(l.data.slice(0, 7))) continue;
+        somas[l.categoria] = (somas[l.categoria] || 0) + Math.abs(l.valorCentavos);
+      }
+      let criados = 0;
+      for (const [categoria, soma] of Object.entries(somas)) {
+        extras.orcamentos[categoria] = Math.round(soma / 6);
+        criados++;
+      }
+      salvar(); renderizar();
+      mostrarMensagem(criados ? `Tetos sugeridos pela média de 6 meses para ${criados} categoria(s). Ajuste os que quiser.` : "Sem histórico suficiente para sugerir tetos.");
+    });
+    $("form-conta").addEventListener("submit", (e) => {
+      e.preventDefault();
+      try {
+        const valor = Math.abs(parseValorCentavos($("conta-valor").value));
+        const nome = $("conta-nome").value.trim();
+        if (!nome || !valor) throw new Error("informe nome e valor");
+        const existente = extras.contas.find((c) => normalizar(c.nome) === normalizar(nome));
+        if (existente) { existente.tipo = $("conta-tipo").value; existente.valorCentavos = valor; }
+        else extras.contas.push({ nome, tipo: $("conta-tipo").value, valorCentavos: valor });
+        salvar(); renderizar(); e.target.reset(); mostrarMensagem("Conta salva.");
+      } catch (erro) { mostrarMensagem(erro.message, true); }
+    });
+    $("contas").addEventListener("click", (e) => {
+      const botao = e.target.closest("[data-excluir-conta]");
+      if (!botao) return;
+      extras.contas.splice(Number(botao.dataset.excluirConta), 1);
+      salvar(); renderizar();
+    });
+    $("form-meta").addEventListener("submit", (e) => {
+      e.preventDefault();
+      try {
+        const alvo = Math.abs(parseValorCentavos($("meta-alvo").value));
+        const atual = Math.abs(parseValorCentavos($("meta-atual").value || "0"));
+        const nome = $("meta-nome").value.trim();
+        if (!nome || !alvo) throw new Error("informe nome e valor-alvo");
+        extras.metas.push({ nome, alvoCentavos: alvo, atualCentavos: atual, prazo: $("meta-prazo").value || null });
+        salvar(); renderizar(); e.target.reset(); $("meta-atual").value = "0"; mostrarMensagem("Meta salva.");
+      } catch (erro) { mostrarMensagem(erro.message, true); }
+    });
+    $("metas").addEventListener("click", (e) => {
+      const botao = e.target.closest("[data-excluir-meta]");
+      if (!botao) return;
+      extras.metas.splice(Number(botao.dataset.excluirMeta), 1);
+      salvar(); renderizar();
+    });
+
 
     $("arquivo-extrato").addEventListener("change", (e) => {
       if (e.target.files[0]) importarExtrato(e.target.files[0]);

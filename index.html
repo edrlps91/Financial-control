@@ -71,8 +71,74 @@
       <ul class="lista simples" id="categorias"></ul>
     </section>
 
+    <h2>Orçamento por categoria</h2>
+    <section class="cartao">
+      <div id="orcamentos"></div>
+      <form id="form-orcamento">
+        <label for="orcamento-categoria">Categoria</label>
+        <select id="orcamento-categoria"></select>
+        <label for="orcamento-valor">Teto mensal (R$)</label>
+        <input id="orcamento-valor" type="text" inputmode="decimal" placeholder="Ex.: 1500,00" required>
+        <div class="acoes">
+          <button type="submit" class="botao">Salvar teto</button>
+          <button type="button" class="botao secundario" id="sugerir-orcamentos">Sugerir pela média de 6 meses</button>
+        </div>
+      </form>
+    </section>
+
+    <h2>Recorrentes e previsão</h2>
+    <section class="cartao">
+      <p class="ajuda">Itens que se repetem quase todo mês, detectados do histórico, e a projeção dos próximos 6 meses.</p>
+      <div id="previsao"></div>
+      <ul class="lista simples" id="recorrentes"></ul>
+    </section>
+
+    <h2>Patrimônio e dívidas</h2>
+    <section class="cartao">
+      <p class="ajuda" id="patrimonio-resumo"></p>
+      <ul class="lista simples" id="contas"></ul>
+      <form id="form-conta">
+        <label for="conta-nome">Nome (ex.: Poupança, Financiamento apto)</label>
+        <input id="conta-nome" type="text" maxlength="80" required>
+        <label for="conta-tipo">Tipo</label>
+        <select id="conta-tipo"><option value="ativo">Tenho (ativo)</option><option value="divida">Devo (dívida)</option></select>
+        <label for="conta-valor">Valor atual (R$)</label>
+        <input id="conta-valor" type="text" inputmode="decimal" placeholder="Ex.: 26650,00" required>
+        <button type="submit" class="botao espacado">Salvar conta</button>
+      </form>
+    </section>
+
+    <h2>Metas</h2>
+    <section class="cartao">
+      <ul class="lista simples" id="metas"></ul>
+      <form id="form-meta">
+        <label for="meta-nome">Meta (ex.: Reserva de emergência)</label>
+        <input id="meta-nome" type="text" maxlength="80" required>
+        <label for="meta-alvo">Valor-alvo (R$)</label>
+        <input id="meta-alvo" type="text" inputmode="decimal" required>
+        <label for="meta-atual">Já guardado (R$)</label>
+        <input id="meta-atual" type="text" inputmode="decimal" value="0">
+        <label for="meta-prazo">Prazo (mês)</label>
+        <input id="meta-prazo" type="month">
+        <button type="submit" class="botao espacado">Salvar meta</button>
+      </form>
+    </section>
+
+    <h2>Relatório anual</h2>
+    <section class="cartao">
+      <label for="ano-relatorio">Ano</label>
+      <select id="ano-relatorio"></select>
+      <div id="relatorio-anual"></div>
+      <button type="button" class="botao secundario espacado" id="imprimir-relatorio">Imprimir / salvar PDF</button>
+    </section>
+
     <h2>Lançamentos</h2>
     <section class="cartao">
+      <label for="busca">Buscar</label>
+      <input id="busca" type="text" placeholder="Ex.: angeloni, cartão, escolinha">
+      <label for="filtro-categoria">Categoria</label>
+      <select id="filtro-categoria"><option value="">Todas</option></select>
+      <label class="check"><input type="checkbox" id="busca-todos-meses"> Buscar em todos os meses</label>
       <ul class="lista" id="lista"></ul>
     </section>
 
@@ -80,6 +146,15 @@
     <section class="cartao">
       <p class="ajuda">Arquivo <strong>.csv</strong> ou <strong>.ofx</strong> do banco/cartão.
         Nada é salvo antes de você conferir a prévia. Reimportar o mesmo período não duplica.</p>
+      <label for="tipo-importacao">Tipo de arquivo</label>
+      <select id="tipo-importacao">
+        <option value="extrato">Extrato bancário</option>
+        <option value="cartao-na">Fatura do cartão — Ná</option>
+        <option value="cartao-edu">Fatura do cartão — Edu</option>
+      </select>
+      <label for="mes-fatura">Mês da fatura (só para cartão)</label>
+      <input id="mes-fatura" type="month">
+      <p class="ajuda">Na fatura, as compras entram detalhadas e o valor fechado “Cartão Ná/Edu” daquele mês sai dos totais, para não contar duas vezes. Categorias que você corrigir na prévia viram regra para as próximas importações.</p>
       <label class="botao" for="arquivo-extrato">Escolher arquivo do extrato</label>
       <input type="file" id="arquivo-extrato" accept=".csv,.ofx,.txt" hidden>
     </section>

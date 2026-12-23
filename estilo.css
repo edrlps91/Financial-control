@@ -95,3 +95,26 @@ ul.preview li { flex-direction: column; }
 .preview-item { display: flex; gap: .7rem; align-items: flex-start; margin: 0; font-weight: 400; cursor: pointer; }
 .preview-item input[type="checkbox"] { width: 1.3rem; height: 1.3rem; margin-top: .15rem; flex: none; }
 ul.preview select { margin-top: .5rem; }
+
+.metricas { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.metricas .cartao { margin-bottom: 0; }
+.metricas .rotulo { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.metricas .valor { font-size: 1.15rem; font-weight: 700; margin-top: .15rem; }
+.metricas .detalhe { color: var(--muted); font-size: .85rem; }
+svg.grafico { width: 100%; height: auto; display: block; }
+.legenda { color: var(--muted); font-size: .85rem; margin: .5rem 0 0; }
+.ponto { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin: 0 .3rem 0 .8rem; }
+.ponto:first-child { margin-left: 0; }
+.ponto.receita { background: var(--positivo); }
+.ponto.despesa { background: var(--negativo); }
+.ponto.saldo-ponto { background: var(--marca-clara); }
+.barra-fundo { background: #e7efec; border-radius: 999px; height: .55rem; margin-top: .35rem; overflow: hidden; }
+.barra { height: 100%; border-radius: 999px; background: var(--marca-clara); }
+.barra.classe-a { background: var(--negativo); }
+.barra.classe-b { background: #d98e00; }
+.barra.classe-c { background: var(--muted); }
+.selo.classe-a { background: #fdecea; color: var(--negativo); }
+.selo.classe-b { background: #fff4e0; color: #8a5a00; }
+.selo.classe-c { background: #eef3f1; color: var(--muted); }
+.item-abc { flex-direction: column; }
+.item-abc .linha { display: flex; justify-content: space-between; gap: .8rem; width: 100%; }

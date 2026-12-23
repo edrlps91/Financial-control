@@ -254,11 +254,86 @@ function formatarReais(centavos) {
   return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+
+/* ---- Métricas, série mensal e curva ABC ---- */
+function somarMeses(mes, delta) {
+  const [ano, m] = mes.split("-").map(Number);
+  const d = new Date(ano, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function serieMensal(lancamentos, mesFinal, quantidade) {
+  const serie = [];
+  for (let i = quantidade - 1; i >= 0; i--) {
+    const mes = somarMeses(mesFinal, -i);
+    const t = totais(lancamentos.filter((l) => l.data.startsWith(mes)));
+    serie.push({ mes, ...t });
+  }
+  return serie;
+}
+
+function serieAcumulada(lancamentos) {
+  const meses = [...new Set(lancamentos.map((l) => l.data.slice(0, 7)))].sort();
+  let acumulado = 0;
+  return meses.map((mes) => {
+    acumulado += totais(lancamentos.filter((l) => l.data.startsWith(mes))).saldo;
+    return { mes, acumulado };
+  });
+}
+
+function metricasDoMes(lancamentos, mes) {
+  const doMes = lancamentos.filter((l) => l.data.startsWith(mes));
+  const t = totais(doMes);
+  const taxaPoupanca = t.receitas > 0 ? t.saldo / t.receitas : null;
+  const comprometimento = t.receitas > 0 ? Math.abs(t.despesas) / t.receitas : null;
+  const anteriores = serieMensal(lancamentos, somarMeses(mes, -1), 3);
+  const mediaDespesas3m = anteriores.reduce((soma, m) => soma + Math.abs(m.despesas), 0) / 3;
+  const anoAnterior = totais(lancamentos.filter((l) => l.data.startsWith(somarMeses(mes, -12))));
+  const variacaoDespesas = anoAnterior.despesas !== 0
+    ? (Math.abs(t.despesas) - Math.abs(anoAnterior.despesas)) / Math.abs(anoAnterior.despesas)
+    : null;
+  const despesas = doMes.filter((l) => contaNoTotal(l) && l.valorCentavos < 0)
+    .sort((a, b) => a.valorCentavos - b.valorCentavos);
+  return {
+    ...t, taxaPoupanca, comprometimento, mediaDespesas3m, variacaoDespesas,
+    maiorDespesa: despesas[0] || null,
+  };
+}
+
+/* Agrupa descrições parecidas: tira parcela "3/12" e espaços extras. */
+function descricaoBase(descricao) {
+  return normalizar(descricao).replace(/\s*\d+\s*\/\s*\d+\s*$/, "").trim();
+}
+
+/* Curva ABC: A = itens até 80% do gasto, B até 95%, C o restante. */
+function curvaAbc(lancamentos) {
+  const mapa = new Map();
+  for (const l of lancamentos) {
+    if (!contaNoTotal(l) || l.valorCentavos >= 0) continue;
+    const chave = descricaoBase(l.descricao);
+    const atual = mapa.get(chave) || { descricao: l.descricao.replace(/\s*\d+\s*\/\s*\d+\s*$/, "").trim(), totalCentavos: 0, ocorrencias: 0 };
+    atual.totalCentavos += Math.abs(l.valorCentavos);
+    atual.ocorrencias++;
+    mapa.set(chave, atual);
+  }
+  const itens = [...mapa.values()].sort((a, b) => b.totalCentavos - a.totalCentavos);
+  const total = itens.reduce((soma, i) => soma + i.totalCentavos, 0);
+  let acumulado = 0;
+  for (const item of itens) {
+    item.percentual = total ? item.totalCentavos / total : 0;
+    acumulado += item.percentual;
+    item.acumulado = acumulado;
+    item.classe = acumulado - item.percentual < 0.8 ? "A" : acumulado - item.percentual < 0.95 ? "B" : "C";
+  }
+  return { itens, totalCentavos: total };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     CATEGORIAS, CATEGORIAS_FORA_DO_TOTAL, normalizar, categorizar,
     parseValorCentavos, parseData, chaveDe, lerCsv, lerOfx, lerExtrato,
     preparar, totais, totaisPorCategoria, contaNoTotal, formatarReais,
+    somarMeses, serieMensal, serieAcumulada, metricasDoMes, curvaAbc, descricaoBase,
   };
 }
 
@@ -335,6 +410,93 @@ if (typeof document !== "undefined") {
     return `${d}/${m}/${ano}`;
   }
 
+
+  function formatarPercentual(fracao) {
+    if (fracao === null || fracao === undefined) return "—";
+    return (fracao * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+  }
+
+  function graficoEvolucao(serie) {
+    const largura = 640, altura = 220, margem = 8, base = altura - 28;
+    const maximo = Math.max(1, ...serie.flatMap((m) => [m.receitas, Math.abs(m.despesas), Math.abs(m.saldo)]));
+    const passo = (largura - margem * 2) / serie.length;
+    const larguraBarra = Math.min(16, passo / 3);
+    const y = (valor) => base - (Math.abs(valor) / maximo) * (base - 16);
+    let svg = `<svg class="grafico" viewBox="0 0 ${largura} ${altura}" role="img" aria-label="Gráfico de evolução mensal">`;
+    svg += `<line x1="${margem}" y1="${base}" x2="${largura - margem}" y2="${base}" stroke="#dde5e1"/>`;
+    const pontos = [];
+    serie.forEach((m, i) => {
+      const centro = margem + passo * i + passo / 2;
+      svg += `<rect x="${centro - larguraBarra - 1}" y="${y(m.receitas)}" width="${larguraBarra}" height="${base - y(m.receitas)}" rx="3" fill="#137547"><title>${nomeMes(m.mes)} receitas ${formatarReais(m.receitas)}</title></rect>`;
+      svg += `<rect x="${centro + 1}" y="${y(m.despesas)}" width="${larguraBarra}" height="${base - y(m.despesas)}" rx="3" fill="#b3261e"><title>${nomeMes(m.mes)} despesas ${formatarReais(m.despesas)}</title></rect>`;
+      pontos.push(`${centro},${m.saldo >= 0 ? y(m.saldo) : base + Math.min(20, (Math.abs(m.saldo) / maximo) * 20)}`);
+      const rotulo = m.mes.slice(5) + "/" + m.mes.slice(2, 4);
+      svg += `<text x="${centro}" y="${altura - 8}" font-size="11" fill="#5c6b67" text-anchor="middle">${rotulo}</text>`;
+    });
+    svg += `<polyline points="${pontos.join(" ")}" fill="none" stroke="#17635a" stroke-width="2.5"/>`;
+    return svg + "</svg>";
+  }
+
+  function graficoAcumulado(serie) {
+    if (!serie.length) return `<p class="ajuda">Sem dados ainda.</p>`;
+    const largura = 640, altura = 180, margem = 10, topo = 14, base = altura - 26;
+    const valores = serie.map((m) => m.acumulado);
+    const minimo = Math.min(0, ...valores), maximo = Math.max(0, ...valores);
+    const faixa = Math.max(1, maximo - minimo);
+    const x = (i) => margem + (serie.length === 1 ? (largura - margem * 2) / 2 : (i / (serie.length - 1)) * (largura - margem * 2));
+    const y = (v) => topo + (1 - (v - minimo) / faixa) * (base - topo);
+    const pontos = serie.map((m, i) => `${x(i)},${y(m.acumulado)}`).join(" ");
+    const ultimo = serie[serie.length - 1];
+    return `<svg class="grafico" viewBox="0 0 ${largura} ${altura}" role="img" aria-label="Gráfico de saldo acumulado">
+      <line x1="${margem}" y1="${y(0)}" x2="${largura - margem}" y2="${y(0)}" stroke="#dde5e1"/>
+      <polyline points="${pontos}" fill="none" stroke="#17635a" stroke-width="2.5"/>
+      <text x="${margem}" y="${altura - 8}" font-size="11" fill="#5c6b67">${serie[0].mes}</text>
+      <text x="${largura - margem}" y="${altura - 8}" font-size="11" fill="#5c6b67" text-anchor="end">${ultimo.mes}</text>
+      <text x="${largura - margem}" y="${Math.max(12, y(ultimo.acumulado) - 8)}" font-size="13" font-weight="700" fill="#0f2e2b" text-anchor="end">${formatarReais(ultimo.acumulado)}</text>
+    </svg>`;
+  }
+
+  function renderizarPainel() {
+    const m = metricasDoMes(lancamentos, mesAtual);
+    const cartoes = [
+      ["Taxa de poupança", formatarPercentual(m.taxaPoupanca), "do que entrou, quanto sobrou"],
+      ["Comprometimento da renda", formatarPercentual(m.comprometimento), "despesas sobre receitas"],
+      ["Média de despesas (3 meses)", formatarReais(-Math.round(m.mediaDespesas3m)), "meses anteriores a este"],
+      ["Despesas vs. ano anterior", m.variacaoDespesas === null ? "—" : (m.variacaoDespesas > 0 ? "+" : "") + formatarPercentual(m.variacaoDespesas), "mesmo mês do ano passado"],
+      ["Maior despesa do mês", m.maiorDespesa ? formatarReais(m.maiorDespesa.valorCentavos) : "—", m.maiorDespesa ? escaparHtml(m.maiorDespesa.descricao) : "sem despesas"],
+      ["Lançamentos no mês", String(lancamentos.filter((l) => l.data.startsWith(mesAtual)).length), "entradas e saídas"],
+    ];
+    $("metricas").innerHTML = cartoes.map(([rotulo, valor, detalhe]) =>
+      `<div class="cartao"><div class="rotulo">${rotulo}</div><div class="valor">${valor}</div><div class="detalhe">${detalhe}</div></div>`).join("");
+    $("grafico-evolucao").innerHTML = graficoEvolucao(serieMensal(lancamentos, mesAtual, 12));
+    $("grafico-acumulado").innerHTML = graficoAcumulado(serieAcumulada(lancamentos));
+
+    const periodo = $("periodo-abc").value;
+    const limite = periodo === "mes" ? mesAtual : periodo === "12" ? somarMeses(mesAtual, -11) : null;
+    const doPeriodo = lancamentos.filter((l) => {
+      const mes = l.data.slice(0, 7);
+      return periodo === "mes" ? mes === mesAtual : periodo === "12" ? mes >= limite && mes <= mesAtual : true;
+    });
+    const abc = curvaAbc(doPeriodo);
+    const porClasse = ["A", "B", "C"].map((classe) => {
+      const itens = abc.itens.filter((i) => i.classe === classe);
+      return `${classe}: ${itens.length} item(ns), ${formatarPercentual(itens.reduce((s, i) => s + i.percentual, 0))} do gasto`;
+    }).join(" · ");
+    $("abc-resumo").textContent = abc.itens.length
+      ? `Total de despesas no período: ${formatarReais(-abc.totalCentavos)}. ${porClasse}.`
+      : "Sem despesas neste período.";
+    $("abc-lista").innerHTML = abc.itens.slice(0, 15).map((item) => `
+      <li class="item-abc">
+        <div class="linha">
+          <span class="descricao">${escaparHtml(item.descricao)}<span class="selo classe-${item.classe.toLowerCase()}">classe ${item.classe}</span></span>
+          <strong class="negativo">${formatarReais(-item.totalCentavos)}</strong>
+        </div>
+        <div class="linha meta"><span>${item.ocorrencias}x no período</span>
+          <span>${formatarPercentual(item.percentual)} · acumulado ${formatarPercentual(item.acumulado)}</span></div>
+        <div class="barra-fundo"><div class="barra classe-${item.classe.toLowerCase()}" style="width:${Math.max(2, item.percentual * 100)}%"></div></div>
+      </li>`).join("");
+  }
+
   function renderizar() {
     $("nome-mes").textContent = nomeMes(mesAtual);
     const doMes = lancamentos
@@ -345,6 +507,7 @@ if (typeof document !== "undefined") {
     $("despesas").textContent = formatarReais(t.despesas);
     $("saldo").textContent = formatarReais(t.saldo);
 
+    renderizarPainel();
     const cats = totaisPorCategoria(doMes);
     $("categorias").innerHTML = cats.length
       ? cats.map((c) => `<li><span>${CATEGORIAS[c.categoria] || c.categoria}</span>
@@ -489,6 +652,7 @@ if (typeof document !== "undefined") {
 
     $("mes-anterior").addEventListener("click", () => mudarMes(-1));
     $("mes-seguinte").addEventListener("click", () => mudarMes(1));
+    $("periodo-abc").addEventListener("change", renderizar);
 
     $("arquivo-extrato").addEventListener("change", (e) => {
       if (e.target.files[0]) importarExtrato(e.target.files[0]);

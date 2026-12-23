@@ -1,7 +1,7 @@
 "use strict";
 /* Service worker: cache dos arquivos do app para funcionar offline.
    Os dados financeiros ficam no localStorage, nunca aqui. */
-const CACHE = "controle-financeiro-v1";
+const CACHE = "controle-financeiro-v2";
 const ARQUIVOS = [
   ".",
   "index.html",

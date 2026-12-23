@@ -40,6 +40,32 @@
       </div>
     </section>
 
+    <h2>Métricas do mês</h2>
+    <section class="metricas" id="metricas" aria-label="Métricas do mês"></section>
+
+    <h2>Evolução (últimos 12 meses)</h2>
+    <section class="cartao">
+      <div id="grafico-evolucao"></div>
+      <p class="legenda"><span class="ponto receita"></span>Receitas
+        <span class="ponto despesa"></span>Despesas
+        <span class="ponto saldo-ponto"></span>Saldo</p>
+    </section>
+
+    <h2>Saldo acumulado</h2>
+    <section class="cartao"><div id="grafico-acumulado"></div></section>
+
+    <h2>Curva ABC das despesas</h2>
+    <section class="cartao">
+      <label for="periodo-abc">Período</label>
+      <select id="periodo-abc">
+        <option value="mes">Mês atual</option>
+        <option value="12" selected>Últimos 12 meses</option>
+        <option value="tudo">Histórico todo</option>
+      </select>
+      <p class="ajuda" id="abc-resumo"></p>
+      <ul class="lista simples" id="abc-lista"></ul>
+    </section>
+
     <h2>Por categoria</h2>
     <section class="cartao">
       <ul class="lista simples" id="categorias"></ul>
